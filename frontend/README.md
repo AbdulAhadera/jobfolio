@@ -1,98 +1,93 @@
-# Internship Application Tracker (frontend)
+# JobFolio · Internship Application Tracker
 
-Vite + React + React Router + Tailwind CSS v4 + Recharts + react-icons (Tabler, `react-icons/tb`).
-Login: Supabase Auth. Data: C# ASP.NET Core API. Live notifications: SignalR.
+A web app where students apply for internships, employers review applicants, and the Placement Office approves companies and postings.
 
-## Setup
+Course project: SEN-311 Software Construction, BSE-5C, Bahria University Karachi.
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy `.env.example` to `.env` (same folder) and check the values.
-3. Start the C# API (`dotnet run` in the backend folder, http://localhost:5120).
-4. Start the frontend:
-   ```bash
-   npm run dev
-   ```
-   Open http://localhost:5173
+## Tech stack
 
-Other commands: `npm run build` (production build in `dist/`), `npm run preview` (serve the build).
+| Part | Technology |
+|---|---|
+| Frontend | React 18 + Vite, Tailwind CSS v4, React Router, Recharts |
+| Backend | ASP.NET Core (.NET 10) Web API, EF Core, SignalR |
+| Database | PostgreSQL on Supabase (13 tables) |
+| Auth & files | Supabase Auth (JWT), Supabase Storage (CVs) |
+
+## Roles
+
+- **Student:** browse internships, apply with a CV, track status and interviews, get live notifications.
+- **Employer:** post internships, review applicants, shortlist, schedule interviews, select.
+- **Placement Officer:** approve companies and postings, manage users, view reports.
+
+## Business rules
+
+| Rule | What it means |
+|---|---|
+| BR-1 | A student can apply to an internship only once |
+| BR-2 | No applications after the closing date; a CV is required |
+| BR-3 | Employers only see their own postings and applicants |
+| BR-4 | Status changes follow a fixed workflow and every change is logged |
+| BR-5 | Selections never exceed the positions, even with simultaneous clicks |
+| BR-6 | A snapshot of the profile and CV is saved with each application |
+| BR-7 | Only approved employers and approved postings are visible |
+
+## Project structure
+
+```
+iat/
+├── frontend/   React app (pages, components, services)
+└── backend/    ASP.NET Core API (Controllers, Services, Models, DTOs, Hubs)
+```
+
+## Run locally
+
+**Requirements:** .NET SDK 10, Node.js 20+, access to the Supabase project.
+
+### Backend
+
+```bash
+cd backend
+dotnet user-secrets set "ConnectionStrings:Supabase" "Host=...;Port=5432;Database=postgres;Username=...;Password=...;SSL Mode=Require"
+dotnet user-secrets set "Supabase:SecretKey" "sb_secret_..."
+dotnet run
+```
+
+The API runs at `http://localhost:5120`. Check `http://localhost:5120/health/db`.
+
+### Frontend
+
+Create `frontend/.env`:
+
+```
+VITE_SUPABASE_URL=https://<project>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+VITE_API_URL=http://localhost:5120
+```
+
+Then run:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`.
 
 ## Accounts
 
-- **Students and Employers** register on `/register`. New employers start as *Pending* until the Placement Officer approves them.
-- **Placement Officers** are created by an admin in Supabase (Authentication > Add user), then given a row in `users` + `placement_officers` with SQL.
-- While testing, turn off **Supabase > Authentication > Providers > Email > Confirm email**.
+- Students and employers register on the Register page. A new employer stays **Pending** until the officer approves the company.
+- Placement Officers are created by hand in Supabase (Authentication > Users, then a row in `users` and `placement_officers`).
 
-## Folder structure
+## API
 
-```
-src/
-  components/   layout (Sidebar, Topbar), ui (Button, DataGrid, Modal ...), application (shared detail page)
-  pages/        auth/, student/, employer/, officer/
-  services/     ALL server calls (one file per area) + supabaseClient, apiClient, realtime
-  context/      AppContext: logged-in user, toasts, refresh, live notifications
-  routes/       route table + role guard
-  utils/        status rules, dates, CSV export, departments
-  index.css     the ONLY place for colors, radius and font (Tailwind @theme)
-```
+All endpoints start with `/api` and need a Supabase login token. Live notifications use the SignalR hub at `/hubs/notifications`. The full endpoint list is in `frontend/README.md`.
 
-## Re-theming
+## Security notes
 
-Edit only the `@theme` block in `src/index.css`.
+- Never commit `.env`, the database password or the Supabase secret key. Locally they live in `dotnet user-secrets`; on the host they go in environment variables.
+- Enable Row Level Security on all tables before deploying.
 
-## API contract (what the C# API must provide)
+## Team
 
-- Every request sends `Authorization: Bearer <Supabase access token>`; the API knows the user from the token.
-- JSON field names are **snake_case**. Errors return `{ "message": "..." }` with a 4xx status.
-- "Role-aware" means the API filters by the caller's role (Student / Employer / Placement Officer).
-
-### Account (`AccountController`, any logged-in user)
-| Method | Path | Body | Returns |
-|---|---|---|---|
-| GET | `/api/me` | | `{ user_id, email, full_name, role_id, role_name, is_active, created_at }` |
-| GET | `/api/me/student-profile` | | `{ user_id, full_name, email, enrollment_no, department, cgpa, skills, current_cv_id }` |
-| PUT | `/api/me/student-profile` | `{ full_name, department, cgpa, skills }` | 204 |
-| GET | `/api/me/employer-profile` | | `{ user_id, full_name, email, company_name, status, reviewed_by }` |
-| GET | `/api/me/cvs` | | `[{ cv_id, student_id, file_name, storage_path, uploaded_at, is_current }]` newest first |
-| POST | `/api/me/cvs` | multipart, field `file` (PDF/DOC/DOCX, max 5 MB) | `{ cv_id }` (becomes current) |
-| PUT | `/api/me/cvs/{cv_id}/current` | | 204 |
-| GET | `/api/cvs/{cv_id}/url` | | `{ url }` short-lived signed link (student: own, employer: own applicants, officer: all) |
-| GET | `/api/me/notifications` | | `[{ notification_id, user_id, application_id, message, is_read, created_at }]` newest first |
-| PUT | `/api/me/notifications/{id}/read` | `{ is_read }` | 204 |
-| PUT | `/api/me/notifications/read-all` | | 204 |
-| GET | `/api/me/student-stats` | | `{ applied, shortlisted, interviews, selected }` |
-| GET | `/api/me/employer-stats` | | `{ active_postings, total_applicants, pending_review, selected, by_status: [{ status, count }] }` |
-
-### Internships (`InternshipsController`)
-| Method | Path | Body | Returns |
-|---|---|---|---|
-| GET | `/api/internships` | | role-aware list of internships + `company_name` (Student: Approved only) |
-| POST | `/api/internships` | `{ title, description, location, mode, positions, closing_date }` | created posting (Pending). Employer must be Approved (BR-7) |
-| PUT | `/api/internships/{id}` | same as POST | updated posting (back to Pending). Own postings only; positions >= positions_filled |
-| PUT | `/api/internships/{id}/review` | `{ status: "Approved" \| "Rejected" }` | 204 (Officer) |
-
-### Applications (`ApplicationsController`)
-| Method | Path | Body | Returns |
-|---|---|---|---|
-| GET | `/api/applications?internship_id=` | | role-aware list: application + `internship_title, company_name, employer_id, student_name`, `profile_snapshot` as an object |
-| GET | `/api/applications/{id}` | | the above + `internship` (object), `history` (`[... , changed_by_name]`), `interview` (latest or null), `cv` |
-| POST | `/api/applications` | `{ internship_id, cv_id, cover_note }` | created application. Checks BR-1, BR-2, BR-7; saves the BR-6 snapshot |
-| PUT | `/api/applications/{id}/status` | `{ status }` | 204. BR-4 transitions (student: Withdrawn only), BR-5 capacity |
-| PUT | `/api/applications/{id}/interview` | `{ scheduled_at (UTC ISO), mode, location_or_link }` | 204. Shortlisted -> Interview Scheduled |
-| GET | `/api/interviews` | | role-aware: interview + `student_id, employer_id, student_name, internship_title, company_name, application_status`, soonest first |
-
-### Admin (`AdminController`, Placement Officer only)
-| Method | Path | Body | Returns |
-|---|---|---|---|
-| GET | `/api/admin/employers` | | `[{ user_id, company_name, status, reviewed_by, full_name, email }]` |
-| PUT | `/api/admin/employers/{user_id}/review` | `{ status }` | 204 |
-| GET | `/api/admin/users` | | users + `role_name` |
-| PUT | `/api/admin/users/{user_id}/active` | `{ is_active }` | 204 |
-| GET | `/api/admin/stats` | | `{ students, employers, pending_approvals, applications, selected, funnel: [{ stage, count }] }` |
-| GET | `/api/admin/report` | | `[{ employer_id, company_name, postings, applicants, selected }]` |
-
-### Real-time (`NotificationHub`)
-- Hub URL: `/hubs/notifications` (token sent as `access_token` query parameter by the SignalR client).
-- Server sends event **`notification`** with the notification object to the affected user.
+- _Add team member names and enrollment numbers here_
