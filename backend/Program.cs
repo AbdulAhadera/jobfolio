@@ -14,6 +14,10 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 
+// Load backend/.env (KEY=VALUE lines) into environment variables before anything reads settings.
+// Variables that are already set (e.g. by launchSettings.json or the host) are NOT overwritten.
+LoadDotEnv(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
+
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------- Settings ----------
@@ -138,3 +142,24 @@ app.MapGet("/health/db", async (AppDbContext db) => Results.Ok(new
 }));
 
 app.Run();
+
+// Reads a .env file: one KEY=VALUE per line, # comments and blank lines ignored, optional quotes around the value.
+static void LoadDotEnv(string path)
+{
+    if (!File.Exists(path)) return;
+    foreach (var raw in File.ReadAllLines(path))
+    {
+        var line = raw.Trim();
+        if (line.Length == 0 || line.StartsWith('#')) continue;
+        var eq = line.IndexOf('=');
+        if (eq <= 0) continue;
+
+        var key = line[..eq].Trim();
+        var value = line[(eq + 1)..].Trim();
+        if (value.Length >= 2 && ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
+            value = value[1..^1];
+
+        if (Environment.GetEnvironmentVariable(key) is null)
+            Environment.SetEnvironmentVariable(key, value);
+    }
+}
