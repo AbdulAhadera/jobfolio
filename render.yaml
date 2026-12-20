@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: iat-api
+    runtime: docker
+    plan: free
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: ConnectionStrings__Supabase
+        sync: false
+      - key: Supabase__SecretKey
+        sync: false
+      - key: Cors__Origins__0
+        sync: false
